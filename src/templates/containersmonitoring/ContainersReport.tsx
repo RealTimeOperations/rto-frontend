@@ -77,6 +77,7 @@ export default function ContainersReport({ locations, portal }: { locations: Row
   const [supOpen, setSupOpen] = useState(false)
   const [modal, setModal] = useState<ReportRow | null>(null)
   const [copying, setCopying] = useState(false)
+  const [downloadingPdf, setDownloadingPdf] = useState(false)
   const [toast, setToast] = useState<{ type: 'success' | 'limit' | 'error'; message: string } | null>(null)
   const toastTimer = useRef<number | null>(null)
 
@@ -133,12 +134,18 @@ export default function ContainersReport({ locations, portal }: { locations: Row
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
     const statusWanted = filter.charAt(0).toUpperCase() + filter.slice(1)
-    return rows.filter(
-      r =>
-        r.status === statusWanted &&
-        (supFilter === 'all' || r.supervisor === supFilter) &&
-        (q === '' || r.site.toLowerCase().includes(q))
-    )
+    return rows
+      .filter(
+        r =>
+          r.status === statusWanted &&
+          (supFilter === 'all' || r.supervisor === supFilter) &&
+          (q === '' || r.site.toLowerCase().includes(q))
+      )
+      .sort((a, b) => {
+        const supCmp = a.supervisor.localeCompare(b.supervisor, undefined, { sensitivity: 'base' })
+        if (supCmp !== 0) return supCmp
+        return a.site.localeCompare(b.site, undefined, { sensitivity: 'base' })
+      })
   }, [rows, filter, supFilter, search])
 
   const meta = FILTER_META[filter]
@@ -174,25 +181,22 @@ export default function ContainersReport({ locations, portal }: { locations: Row
 
   const thCls = 'px-2 sm:px-3 py-1.5 sm:py-2 text-[10px] sm:text-xs font-bold tracking-widest text-emerald-300/90 uppercase whitespace-nowrap'
 
-  async function copyReportAsImage() {
-    if (filtered.length > 100) {
-      showToast('limit', 'Copied! Failed Because Containers Above 100.')
-      return
-    }
-    setCopying(true)
-    try {
+  // Same SVG template for clipboard image and each PDF page.
+  function buildReportSvg(reportRows: ReportRow[], startIndex = 0, options?: { showTopHeader?: boolean; totalCount?: number }) {
+      const showTopHeader = options?.showTopHeader !== false
+      const totalCount = options?.totalCount ?? filtered.length
       const headers =
         filter === 'mismatch'
           ? ['Sr#', 'Primary Site', 'App Vehicle', 'App Date/Time', 'Supervisor']
           : filter === 'completed'
             ? ['Sr#', 'Primary Site', 'App Vehicle', 'Supervisor']
             : ['Sr#', 'Primary Site', 'Supervisor']
-      const body = filtered.map((r, i) =>
+      const body = reportRows.map((r, i) =>
         filter === 'mismatch'
-          ? [String(i + 1), r.site, r.vehicle || '-', r.dateTime || '-', r.supervisor]
+          ? [String(startIndex + i + 1), r.site, r.vehicle || '-', r.dateTime || '-', r.supervisor]
           : filter === 'completed'
-            ? [String(i + 1), r.site, r.vehicle || '-', r.supervisor]
-            : [String(i + 1), r.site, r.supervisor]
+            ? [String(startIndex + i + 1), r.site, r.vehicle || '-', r.supervisor]
+            : [String(startIndex + i + 1), r.site, r.supervisor]
       )
       let imgColWidths = [60, 320, 280, 240, 160]
       if (headers.length === 4) imgColWidths = [60, 380, 260, 220]
@@ -205,27 +209,30 @@ export default function ContainersReport({ locations, portal }: { locations: Row
       const luText = lu
         ? `Last Updated: ${lu.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}`
         : `Generated: ${new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}`
-      const titleText = `${meta.label} Report`
-      const availWidth = totalWidth - padding * 2
-      const stacked = titleText.length * 14.5 + luText.length * 12.2 + 40 > availWidth
-      const headerH = stacked ? 130 : 90
-      const totalHeight = headerH + padding + rowHeight + body.length * rowHeight + 45
-      const startY = headerH + padding
+      const titleText = `${meta.label} Report : ${totalCount}`
+      // Keep the report title and update time on the same horizontal line.
+      const topHeaderH = showTopHeader ? 80 : 0
+      const totalHeight = topHeaderH + padding + rowHeight + body.length * rowHeight + 45
+      const startY = topHeaderH + padding
 
       let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="${totalHeight}" viewBox="0 0 ${totalWidth} ${totalHeight}">
 <defs><style>
-.title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 26px; font-weight: 800; fill: #1e293b; }
-.subtitle { font-family: 'Segoe UI', Arial, sans-serif; font-size: 22px; fill: #0f172a; font-weight: 800; letter-spacing: 0.01em; }
+.title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 19px; font-weight: 800; fill: #1e293b; }
+.subtitle { font-family: 'Segoe UI', Arial, sans-serif; font-size: 18px; fill: #0f172a; font-weight: 800; letter-spacing: 0.01em; }
 .th-text { font-family: 'Segoe UI', Arial, sans-serif; font-size: 15px; font-weight: 700; fill: #ffffff; text-transform: uppercase; }
 .td-text { font-family: 'Segoe UI', Arial, sans-serif; font-size: 15px; fill: #0f172a; font-weight: 600; }
 .footer { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; fill: #94a3b8; }
 </style></defs>
-<rect width="100%" height="100%" fill="#ffffff"/>
-<rect x="0" y="0" width="${totalWidth}" height="${headerH}" fill="#f8fafc"/>
-<rect x="0" y="${headerH - 4}" width="${totalWidth}" height="4" fill="${meta.headerColor}"/>
-<text x="${padding}" y="${stacked ? 45 : 50}" class="title">${titleText}</text>
-<text x="${totalWidth - padding}" y="${stacked ? 85 : 53}" class="subtitle" text-anchor="end">${luText}</text>
-<rect x="${padding}" y="${startY}" width="${tableWidth}" height="${rowHeight}" fill="#1e293b"/>`
+<rect width="100%" height="100%" fill="#ffffff"/>`
+
+      if (showTopHeader) {
+        svg += `<rect x="0" y="0" width="${totalWidth}" height="${topHeaderH}" fill="#f8fafc"/>`
+        svg += `<rect x="0" y="${topHeaderH - 4}" width="${totalWidth}" height="4" fill="${meta.headerColor}"/>`
+        svg += `<text x="${padding}" y="50" class="title">${titleText}</text>`
+        svg += `<text x="${totalWidth - padding}" y="50" class="subtitle" text-anchor="end">${luText}</text>`
+      }
+
+      svg += `<rect x="${padding}" y="${startY}" width="${tableWidth}" height="${rowHeight}" fill="#1e293b"/>`
 
       let cx = padding
       headers.forEach((h, i) => {
@@ -256,27 +263,45 @@ export default function ContainersReport({ locations, portal }: { locations: Row
 
       svg += `<text x="${totalWidth - padding}" y="${totalHeight - 20}" class="footer" text-anchor="end">Generated by Container Monitoring System</text></svg>`
 
-      const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
+      return { svg, totalWidth, totalHeight }
+  }
+
+  async function reportCanvas(svg: string, width: number, height: number, scale: number) {
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    try {
       const img = new Image()
-      await new Promise<void>((res, rej) => {
-        img.onload = () => res()
-        img.onerror = () => rej(new Error('img'))
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve()
+        img.onerror = () => reject(new Error('Report image rendering failed'))
         img.src = url
       })
       const canvas = document.createElement('canvas')
-      const scale = 4
-      canvas.width = totalWidth * scale
-      canvas.height = totalHeight * scale
-      const ctx = canvas.getContext('2d')!
+      canvas.width = Math.ceil(width * scale)
+      canvas.height = Math.ceil(height * scale)
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('Canvas unavailable')
       ctx.fillStyle = '#ffffff'
       ctx.fillRect(0, 0, canvas.width, canvas.height)
       ctx.scale(scale, scale)
       ctx.drawImage(img, 0, 0)
+      return canvas
+    } finally {
       URL.revokeObjectURL(url)
-      const pngBlob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/png'))
+    }
+  }
+
+  async function copyReportAsImage() {
+    if (filtered.length > 50) {
+      showToast('limit', 'Containers above 50. Please use Download PDF instead.')
+      return
+    }
+    setCopying(true)
+    try {
+      const { svg, totalWidth, totalHeight } = buildReportSvg(filtered)
+      const canvas = await reportCanvas(svg, totalWidth, totalHeight, 4)
+      const pngBlob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
       if (pngBlob && navigator.clipboard && typeof (navigator.clipboard as any).write === 'function') {
-        // ✅ Image + auto caption (text) dono clipboard mein
         try {
           await (navigator.clipboard as any).write([
             new ClipboardItem({
@@ -298,6 +323,98 @@ export default function ContainersReport({ locations, portal }: { locations: Row
     }
   }
 
+  // Native PDF builder: embeds the same report artwork on A4 landscape pages.
+  // No extra npm dependencies or changes to existing app configuration.
+  function createReportPdf(pages: { jpeg: Uint8Array; width: number; height: number }[]) {
+    const encoder = new TextEncoder()
+    const parts: Uint8Array[] = []
+    const offsets: number[] = [0]
+    let length = 0
+    const append = (bytes: Uint8Array) => { parts.push(bytes); length += bytes.length }
+    const write = (value: string) => append(encoder.encode(value))
+    const object = (id: number, body: string, stream?: Uint8Array) => {
+      offsets[id] = length
+      write(`${id} 0 obj\n${body}`)
+      if (stream) { write('\nstream\n'); append(stream); write('\nendstream') }
+      write('\nendobj\n')
+    }
+    const kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')
+    write('%PDF-1.4\n')
+    object(1, '<< /Type /Catalog /Pages 2 0 R >>')
+    object(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`)
+    pages.forEach((page, i) => {
+      const pageId = 3 + i * 3
+      const imageId = pageId + 1
+      const contentsId = pageId + 2
+      const pageW = 841.89
+      const pageH = 595.28
+      const margin = 24
+      const factor = Math.min((pageW - margin * 2) / page.width, (pageH - margin * 2) / page.height)
+      const drawnW = page.width * factor
+      const drawnH = page.height * factor
+      const x = (pageW - drawnW) / 2
+      const y = pageH - margin - drawnH
+      object(pageId, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentsId} 0 R >>`)
+      object(imageId, `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpeg.length} >>`, page.jpeg)
+      const commands = encoder.encode(`q\n${drawnW.toFixed(3)} 0 0 ${drawnH.toFixed(3)} ${x.toFixed(3)} ${y.toFixed(3)} cm\n/Im0 Do\nQ\n`)
+      object(contentsId, `<< /Length ${commands.length} >>`, commands)
+    })
+    const xrefAt = length
+    write(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`)
+    for (let i = 1; i < offsets.length; i++) write(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`)
+    write(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`)
+    return new Blob(parts as BlobPart[], { type: 'application/pdf' })
+  }
+
+  async function downloadReportAsPdf() {
+    if (downloadingPdf) return
+    setDownloadingPdf(true)
+    try {
+      const pdfPages: { jpeg: Uint8Array; width: number; height: number }[] = []
+      const totalCount = filtered.length
+      const rowsFirstPage = 12
+      const rowsOtherPages = 14
+      if (totalCount === 0) {
+        const { svg, totalWidth, totalHeight } = buildReportSvg([], 0, { showTopHeader: true, totalCount })
+        const canvas = await reportCanvas(svg, totalWidth, totalHeight, 2)
+        const jpegBlob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94))
+        if (!jpegBlob) throw new Error('Unable to create PDF page')
+        pdfPages.push({ jpeg: new Uint8Array(await jpegBlob.arrayBuffer()), width: canvas.width, height: canvas.height })
+      } else {
+        let start = 0
+        let pageIndex = 0
+        while (start < totalCount) {
+          const rowsPerPage = pageIndex === 0 ? rowsFirstPage : rowsOtherPages
+          const { svg, totalWidth, totalHeight } = buildReportSvg(filtered.slice(start, start + rowsPerPage), start, {
+            showTopHeader: pageIndex === 0,
+            totalCount,
+          })
+          const canvas = await reportCanvas(svg, totalWidth, totalHeight, 2)
+          const jpegBlob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94))
+          if (!jpegBlob) throw new Error('Unable to create PDF page')
+          pdfPages.push({ jpeg: new Uint8Array(await jpegBlob.arrayBuffer()), width: canvas.width, height: canvas.height })
+          start += rowsPerPage
+          pageIndex += 1
+        }
+      }
+      const pdfBlob = createReportPdf(pdfPages)
+      const url = URL.createObjectURL(pdfBlob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `Containers_${filter}_${new Date().toISOString().slice(0, 10)}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      showToast('success', 'PDF downloaded successfully.')
+    } catch (error) {
+      console.error('Report PDF error:', error)
+      showToast('error', 'Failed to download PDF. Please try again.')
+    } finally {
+      setDownloadingPdf(false)
+    }
+  }
+
   const selectCls =
     'w-full flex items-center justify-between gap-1 px-2.5 py-2 rounded-xl border border-emerald-400/25 bg-[#071b15]/80 backdrop-blur-md text-[11px] sm:text-xs font-bold cursor-pointer hover:bg-[#0a2a22] transition text-white'
 
@@ -308,10 +425,7 @@ export default function ContainersReport({ locations, portal }: { locations: Row
         {/* Title — hamesha EK line, mobile par chhota */}
         <h3 className="order-1 w-full lg:w-auto lg:mr-auto min-w-0 flex items-center gap-1.5 text-xs sm:text-sm md:text-base lg:text-lg font-extrabold text-white whitespace-nowrap">
           <span className={meta.text}>{meta.emoji}</span>
-          <span className="truncate">{meta.label} Report</span>
-          <span className={`ml-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] md:text-xs font-bold border flex-shrink-0 ${meta.badge}`}>
-            Total: {filtered.length}
-          </span>
+          <span className="truncate">{meta.label} Report : {filtered.length}</span>
         </h3>
 
         {/* Copy Report — mobile par neeche, desktop par pehle */}
@@ -324,6 +438,20 @@ export default function ContainersReport({ locations, portal }: { locations: Row
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
           </svg>
           {copying ? 'Generating HD...' : 'Copy Report'}
+        </button>
+
+        {/* PDF download uses exactly the same active status/supervisor/search filters. */}
+        <button
+          type="button"
+          onClick={downloadReportAsPdf}
+          disabled={downloadingPdf}
+          className="order-6 lg:order-2 running-button flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-white text-[11px] sm:text-xs font-bold transition-all shadow-lg whitespace-nowrap disabled:opacity-60 flex-shrink-0"
+        >
+          <svg className="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <path d="M14 2v6h6M12 12v6m-3-3 3 3 3-3" />
+          </svg>
+          {downloadingPdf ? 'Generating PDF...' : 'Download PDF'}
         </button>
 
         {/* Status filter — mobile par UPAR */}
