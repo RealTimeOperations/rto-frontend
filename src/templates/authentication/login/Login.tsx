@@ -67,14 +67,7 @@ async function detectPrivateMode(): Promise<boolean> {
 
 // ✅ Location from IP (best effort)
 async function fetchLocation(): Promise<string> {
-  try {
-    const res = await fetch('https://ipapi.co/json/')
-    if (!res.ok) return 'Unknown'
-    const j = await res.json()
-    return [j.city, j.region, j.country_name].filter(Boolean).join(', ') || 'Unknown'
-  } catch {
-    return 'Unknown'
-  }
+  return 'Unknown'
 }
 
 // ✅ GPS location — supervisor ke liye MANDATORY (deny = no login)
