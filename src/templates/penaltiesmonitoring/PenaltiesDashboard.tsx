@@ -313,7 +313,7 @@ export default function PenaltiesDashboard({ onHomeClick, permissions }: Props) 
   useEffect(() => {
     if (hndReportOpen) {
       try {
-        const raw = localStorage.getItem(HND_EDITS_KEY)
+        const raw = sessionStorage.getItem(HND_EDITS_KEY)
         setHndEdits(raw ? JSON.parse(raw) : {})
       } catch { setHndEdits({}) }
       setEditingHndKey(null)
@@ -321,7 +321,7 @@ export default function PenaltiesDashboard({ onHomeClick, permissions }: Props) 
       // ✅ Popup band hote hi temporary edits remove
       setHndEdits({})
       setEditingHndKey(null)
-      try { localStorage.removeItem(HND_EDITS_KEY) } catch {}
+      try { sessionStorage.removeItem(HND_EDITS_KEY) } catch {}
     }
   }, [hndReportOpen])
 
@@ -329,14 +329,14 @@ export default function PenaltiesDashboard({ onHomeClick, permissions }: Props) 
   useEffect(() => {
     if (faqirwaliReportOpen) {
       try {
-        const raw = localStorage.getItem(FAQIRWALI_EDITS_KEY)
+        const raw = sessionStorage.getItem(FAQIRWALI_EDITS_KEY)
         setFaqirwaliEdits(raw ? JSON.parse(raw) : {})
       } catch { setFaqirwaliEdits({}) }
       setEditingFaqirwaliKey(null)
     } else {
       setFaqirwaliEdits({})
       setEditingFaqirwaliKey(null)
-      try { localStorage.removeItem(FAQIRWALI_EDITS_KEY) } catch {}
+      try { sessionStorage.removeItem(FAQIRWALI_EDITS_KEY) } catch {}
     }
   }, [faqirwaliReportOpen])
 
@@ -350,7 +350,7 @@ export default function PenaltiesDashboard({ onHomeClick, permissions }: Props) 
       const next = { ...prev }
       if (val === '') delete next[key]
       else next[key] = val
-      try { localStorage.setItem(HND_EDITS_KEY, JSON.stringify(next)) } catch {}
+      try { sessionStorage.setItem(HND_EDITS_KEY, JSON.stringify(next)) } catch {}
       return next
     })
     setEditingHndKey(null)
@@ -390,7 +390,7 @@ export default function PenaltiesDashboard({ onHomeClick, permissions }: Props) 
       const next = { ...prev }
       if (val === '') delete next[key]
       else next[key] = val
-      try { localStorage.setItem(FAQIRWALI_EDITS_KEY, JSON.stringify(next)) } catch {}
+      try { sessionStorage.setItem(FAQIRWALI_EDITS_KEY, JSON.stringify(next)) } catch {}
       return next
     })
     setEditingFaqirwaliKey(null)
@@ -568,7 +568,7 @@ export default function PenaltiesDashboard({ onHomeClick, permissions }: Props) 
     //    Data same → fetched_at same → pill STATIC (koi jump nahi)
     let maxT = 0
     for (const r of rows) {
-      const t = r.fetched_at ? parseLocal(r.fetched_at).getTime() : 0
+      const t = r.fetched_at ? new Date(r.fetched_at).getTime() : 0
       if (t > maxT) maxT = t
     }
     if (maxT > 0) {
@@ -591,7 +591,7 @@ export default function PenaltiesDashboard({ onHomeClick, permissions }: Props) 
     }
 
       const h = hb.data
-      const hbTime = h?.updated_at ? parseLocal(h.updated_at).getTime() : 0
+      const hbTime = h?.updated_at ? new Date(h.updated_at).getTime() : 0
       const ageMs = hbTime ? Date.now() - hbTime : Infinity
       const status = String(h?.status ?? '').toLowerCase()
       const hbKey = h?.updated_at ? String(h.updated_at) : ''

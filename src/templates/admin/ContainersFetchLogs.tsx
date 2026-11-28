@@ -1,6 +1,8 @@
+import { apiFetch } from '../../lib/apiFetch'
+import { API_BASE } from '../../lib/apiBase'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-const API = 'http://localhost:8000'
+const API = API_BASE
 
 export default function ContainersFetchLogs() {
   const [lines, setLines] = useState<string[]>([])
@@ -18,7 +20,7 @@ export default function ContainersFetchLogs() {
   // ✅ Log file har load par REPLACE hoti hai (rewrite model — accumulate nahi)
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/containers/logs`)
+      const res = await apiFetch(`${API}/containers/logs`)
       if (res.ok) {
         setBackendOk(true)
         const d = await res.json()
@@ -59,7 +61,7 @@ export default function ContainersFetchLogs() {
     setBusy('start')
     setMsg(null)
     try {
-      const res = await fetch(`${API}/containers/start`, { method: 'POST' })
+      const res = await apiFetch(`${API}/containers/start`, { method: 'POST' })
       const d = await res.json()
       setMsg({ type: d.ok ? 'success' : 'error', text: d.message || (d.ok ? 'Server started' : 'Start failed - check backend') })
       if (msgTimer.current) window.clearTimeout(msgTimer.current)
@@ -78,7 +80,7 @@ export default function ContainersFetchLogs() {
     setBusy('stop')
     setMsg(null)
     try {
-      const res = await fetch(`${API}/containers/stop`, { method: 'POST' })
+      const res = await apiFetch(`${API}/containers/stop`, { method: 'POST' })
       const d = await res.json()
       setMsg({ type: d.ok ? 'success' : 'error', text: d.message || (d.ok ? 'Server stopped' : 'Stop failed - check backend') })
       if (msgTimer.current) window.clearTimeout(msgTimer.current)

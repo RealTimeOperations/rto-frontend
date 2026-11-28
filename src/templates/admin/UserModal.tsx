@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { supabase } from '../../lib/supabase'
-import type { ModalState, Profile } from './types'
+import type { ModalState } from './types'
 
 type Props = {
   state: ModalState
@@ -56,7 +56,6 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
   const [permPenaltiesFaqirwali, setPermPenaltiesFaqirwali] = useState(editing?.penalties_faqirwali_office ?? false)
   const [permImposedReport, setPermImposedReport] = useState(editing?.can_imposed_report ?? false)
   
-  const [loadedPassword, setLoadedPassword] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   
@@ -89,15 +88,11 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
     ;(async () => {
       const { data } = await supabase
         .from('profiles')
-        .select('cnic, email, can_attendance, can_vehicles, can_containers, can_penalties, penalties_hnd_office, penalties_faqirwali_office, can_imposed_report, password_plain, allowed_uc_wards, allowed_supervisors')        .eq('id', target.id)
+        .select('cnic, email, can_attendance, can_vehicles, can_containers, can_penalties, penalties_hnd_office, penalties_faqirwali_office, can_imposed_report, allowed_uc_wards, allowed_supervisors')        .eq('id', target.id)
         .maybeSingle()
       if (!alive) return
       if (data?.cnic) setCnic(data.cnic)
       if (data?.email) setEmail(data.email)
-      if (editing && data?.password_plain) {
-        setPassword(data.password_plain)
-        setLoadedPassword(data.password_plain)
-      }
       if (data) {
         setPermAttendance(Boolean(data.can_attendance))
         setPermVehicles(Boolean(data.can_vehicles))
@@ -201,7 +196,7 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
     const finalRole = lockRole ?? role
 
     if (state.mode === 'add') {
-      const { error: err } = await supabase.rpc('admin_create_user', {
+      const { data: createdId, error: err } = await supabase.rpc('admin_create_user', {
         p_username: username.trim(),
         p_password: password,
         p_role: finalRole,
@@ -211,10 +206,13 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
         setSaving(false)
         return
       }
-      const { data: allUsers } = await supabase.rpc('admin_list_users')
-      const created = ((allUsers as Profile[]) ?? []).find(u => u.username === username.trim())
-      if (created) {
-        const upd: Record<string, any> = { password_plain: password }
+      if (!createdId) {
+        setError('Account creation could not be confirmed. Refresh the user list.')
+        setSaving(false)
+        return
+      }
+      if (createdId) {
+        const upd: Record<string, any> = {}
         if (finalRole === 'supervisor') upd.cnic = cnicValue || null
         if (finalRole === 'employee') upd.email = emailValue || null
         if (finalRole === 'employee' || finalRole === 'supervisor') {
@@ -228,12 +226,17 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
           upd.penalties_faqirwali_office = permPenaltiesFaqirwali
           upd.can_imposed_report = permImposedReport
         }
-        await supabase.from('profiles').update(upd).eq('id', created.id)
+        const { error: profileError } = await supabase.from('profiles').update(upd).eq('id', createdId)
+        if (profileError) {
+          setError('Account created, but profile settings could not be saved: ' + profileError.message)
+          setSaving(false)
+          return
+        }
       }
       setPassword('')
       onSaved()
     } else if (state.mode === 'edit' && editing) {
-      const passwordChanged = password !== '' && password !== loadedPassword
+      const passwordChanged = password !== ''
       const { error: err } = await supabase.rpc('admin_update_user', {
         p_id: editing.id,
         p_username: username.trim(),
@@ -249,7 +252,6 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
       const upd: Record<string, any> = {}
       if (finalRole === 'supervisor') upd.cnic = cnicValue || null
       if (finalRole === 'employee') upd.email = emailValue || null
-      if (passwordChanged) upd.password_plain = password
       if (finalRole === 'employee' || finalRole === 'supervisor') {
         upd.can_attendance = permAttendance
         upd.can_vehicles = permVehicles
@@ -261,7 +263,12 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
         upd.penalties_faqirwali_office = permPenaltiesFaqirwali
         upd.can_imposed_report = permImposedReport
       }
-      await supabase.from('profiles').update(upd).eq('id', editing.id)
+      const { error: profileError } = await supabase.from('profiles').update(upd).eq('id', editing.id)
+      if (profileError) {
+        setError('Account updated, but profile settings could not be saved: ' + profileError.message)
+        setSaving(false)
+        return
+      }
       setPassword('')
       onSaved()
     }
@@ -327,7 +334,7 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
             <div>
               <label className="block text-xs font-semibold text-white/70 mb-1.5">Password {state.mode === 'edit' && <span className="text-white/40">(leave blank to keep current)</span>}</label>
               <div className="relative">
-                <input type="text" required={state.mode === 'add'} autoComplete="off" value={password} onChange={e => { typedPassword.current = true; setPassword(e.target.value) }} placeholder="••••••••" style={{ WebkitTextSecurity: showPassword ? 'none' : 'disc' } as CSSProperties} className={`${inputClass} pr-12`} />
+                <input type={showPassword ? 'text' : 'password'} required={state.mode === 'add'} autoComplete="new-password" value={password} onChange={e => { typedPassword.current = true; setPassword(e.target.value) }} placeholder="••••••••" className={`${inputClass} pr-12`} />
                 <button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 transition">
                   {showPassword ? (
                     <svg className="h-5 w-5 animate-[eye-stroke-cycle_6s_ease-in-out_infinite]" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" /><path d="M9.9 4.24A9.12 4.24 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" /><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>

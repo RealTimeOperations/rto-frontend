@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/apiFetch'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { API_BASE } from '../../lib/apiBase'
@@ -280,7 +281,7 @@ useEffect(() => {
     // ✅ Backend probe (SOFT) — ngrok warning bypass header ke sath; probe fail ho to bhi images try hoti hain
     let probeErr = ''
     try {
-      const hs = await fetch(API_BASE + '/penalties/status', { headers: { 'ngrok-skip-browser-warning': '1' } })
+      const hs = await apiFetch(API_BASE + '/penalties/status', { headers: { 'ngrok-skip-browser-warning': '1' } })
       if (!hs.ok) probeErr = 'HTTP ' + hs.status
     } catch (e: any) {
       probeErr = e?.message || 'network error'
@@ -291,7 +292,7 @@ useEffect(() => {
     try {
       await Promise.all(urls.map(async (u, i) => {
         try {
-          const pr = await fetch(API_BASE + '/penalties/attachment-image?url=' + encodeURIComponent(u), { headers: { 'ngrok-skip-browser-warning': '1' } })
+          const pr = await apiFetch(API_BASE + '/penalties/attachment-image?url=' + encodeURIComponent(u), { headers: { 'ngrok-skip-browser-warning': '1' } })
           if (!pr.ok) { failCodes.push(pr.status); return }
           const blob = await pr.blob()
           // ✅ Sirf asli image blob accept karo (ngrok/portal ka HTML error page nahi)

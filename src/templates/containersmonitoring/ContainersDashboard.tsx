@@ -254,7 +254,7 @@ function notifyDataUpdated(at?: Date) {
       //    Data change → fetched_at change → pill update + notification SAME time
       let maxT = 0
       for (const r of porRows) {
-        const t = r.fetched_at ? parseLocal(r.fetched_at).getTime() : 0
+        const t = r.fetched_at ? new Date(r.fetched_at).getTime() : 0
         if (t > maxT) maxT = t
       }
       if (maxT > 0) {
@@ -292,7 +292,7 @@ function notifyDataUpdated(at?: Date) {
       // Containers heartbeat (id = 2) — data_updated event hi ORIGINAL time source hai
       const h = hb.data
       const hbKeyRaw = h?.updated_at ? String(h.updated_at) : ''
-      const hbTime = hbKeyRaw ? parseLocal(hbKeyRaw).getTime() : 0
+      const hbTime = hbKeyRaw ? new Date(hbKeyRaw).getTime() : 0
       const ageMs = hbTime ? Date.now() - hbTime : Infinity
       const status = String(h?.status ?? '').toLowerCase()
       const hbKey = hbKeyRaw

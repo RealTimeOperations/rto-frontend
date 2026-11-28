@@ -25,6 +25,19 @@ import PEDDashboard from './templates/PEDMonitoring/PEDDashboard'
 import PenaltiesTransition from './templates/animations/PenaltiesTransition'
 import PEDTransition from './templates/animations/PEDTransition'
 import useAutoReload from './lib/useAutoReload'
+function clearSensitiveBrowserData() {
+  const keys: string[] = ["rto_att_cache_v1","rto_faqirwali_report_edits_temp","rto_hnd_report_edits_temp"]
+
+  for (const key of keys) {
+    try {
+      localStorage.removeItem(key)
+      sessionStorage.removeItem(key)
+    } catch {}
+  }
+}
+
+clearSensitiveBrowserData()
+
 export default function App() {
   useAutoReload()
   const [session, setSession] = useState<Session | null>(null)
@@ -33,6 +46,7 @@ export default function App() {
   const [kickReason, setKickReason] = useState<'inactive' | 'password' | null>(null)
   // Tracks whether a login attempt is in progress (taake inactive kick par goodbye na chale)
   const loginInProgress = useRef(false)
+  const currentAccountRef = useRef<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [welcome, setWelcome] = useState(false)
   const [loginTransition, setLoginTransition] = useState(false)
@@ -40,24 +54,16 @@ export default function App() {
   const [dashboardTransition, setDashboardTransition] = useState<'attendance' | 'containers' | 'vehicles' | 'home' | 'admin' | 'penalties' | 'ped' | null>(null)
 
   async function loadRole(userId: string) {
-    // Role load (with cache)
-    const cached = localStorage.getItem('rto_role_' + userId)
-    let fresh: string | null = null
-    if (cached) {
-      setRole(cached)
-      setLoading(false)
-      const { data } = await supabase.rpc('get_my_role')
-      fresh = (data as string | null) ?? null
-      localStorage.setItem('rto_role_' + userId, fresh ?? '')
-      setRole(fresh)
-    } else {
-      const { data } = await supabase.rpc('get_my_role')
-      fresh = (data as string | null) ?? null
-      localStorage.setItem('rto_role_' + userId, fresh ?? '')
-      setRole(fresh)
-      setLoading(false)
-    }
-    // ✅ Admin bypass: full access to all dashboards by default
+    const { data, error } = await supabase.rpc('get_my_role')
+    const fresh = error ? null : (data as string | null) ?? null
+
+    setRole(fresh)
+    setLoading(false)
+
+    try {
+      localStorage.removeItem('rto_role_' + userId)
+    } catch {}
+
     if (fresh === 'admin') {
       setPermissions({
         attendance: true,
@@ -95,6 +101,7 @@ export default function App() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
+      currentAccountRef.current = data.session?.user.id ?? null
       setSession(data.session)
       if (data.session) loadRole(data.session.user.id)
       else setLoading(false)
@@ -103,8 +110,18 @@ export default function App() {
     const { data: listener } = supabase.auth.onAuthStateChange((event, sess) => {
       // Logout → goodbye animation dikhao (sirf genuine logout par, login kick par nahi)
       if (event === 'SIGNED_OUT') {
+        clearSensitiveBrowserData()
         if (!loginInProgress.current) setGoodbye(true)
       }
+      const nextAccount = sess?.user.id ?? null
+
+      if (currentAccountRef.current !== nextAccount) {
+        clearSensitiveBrowserData()
+        currentAccountRef.current = nextAccount
+        setPermissions(null)
+        setRole(null)
+      }
+
       setSession(sess)
       if (sess) loadRole(sess.user.id)
       else {
@@ -185,7 +202,7 @@ export default function App() {
     )
   }
 
-  const isLoggedIn = Boolean(session)
+  const isLoggedIn = Boolean(session) && ['admin', 'employee', 'supervisor'].includes(role ?? '')
   const isAdmin = isLoggedIn && role === 'admin'
 
   return (
@@ -317,7 +334,6 @@ export default function App() {
         }
       />
       <Route path="*" element={<Navigate to={isLoggedIn ? '/home' : '/login'} replace />} />
-        <Route path="/supervisors/attendance" element={<SupervisorModule module="attendance" />} />
         <Route
           path="/penalties"
           element={

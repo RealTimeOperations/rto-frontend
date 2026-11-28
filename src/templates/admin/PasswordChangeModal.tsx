@@ -70,14 +70,7 @@ export default function PasswordChangeModal({ onClose, onSuccess }: Props) {
         return
       }
 
-      // Update password in profiles table as well
-      await supabase
-        .from('profiles')
-        .update({ 
-          password_plain: newPassword,
-          password_changed_at: new Date().toISOString()
-        })
-        .eq('id', user.id)
+      // Password change timestamp is managed by the database.
 
       // Sign out from all devices
       await supabase.auth.signOut({ scope: 'global' })

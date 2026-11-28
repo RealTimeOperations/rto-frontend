@@ -1,3 +1,5 @@
+import { apiFetch } from '../../lib/apiFetch'
+import { API_BASE } from '../../lib/apiBase'
 import { useMemo, useState, useEffect } from 'react'
 import SplitTable from './SplitTable'
 import * as XLSX from 'xlsx'
@@ -31,7 +33,7 @@ export default function TotalHR({ rows, loading, onRefresh }: Props) {
   const [ucDropdownSearch, setUcDropdownSearch] = useState('')
 
   // ✅ Admin check + Update HR sync states
-  const SYNC_API = ((import.meta as any).env?.VITE_SYNC_API as string) || 'http://localhost:8000'
+  const SYNC_API = API_BASE
   const [isAdmin, setIsAdmin] = useState(false)
   const [hrSync, setHrSync] = useState<
     | null
@@ -58,7 +60,7 @@ export default function TotalHR({ rows, loading, onRefresh }: Props) {
   async function runHrSync() {
     setHrSync({ stage: 'loading' })
     try {
-      const res = await fetch(SYNC_API + '/sync/employees', { method: 'POST' })
+      const res = await apiFetch(SYNC_API + '/sync/employees', { method: 'POST' })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.detail || 'Server error: ' + res.status)
       if (json.status === 'updated') {

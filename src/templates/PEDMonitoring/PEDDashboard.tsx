@@ -1,3 +1,5 @@
+import { apiFetch } from '../../lib/apiFetch'
+import { API_BASE } from '../../lib/apiBase'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
@@ -14,13 +16,7 @@ type Row = Record<string, any>
 // ✅ API base — Local vs Live detection
 // Agar frontend localhost par hai → local backend (http://localhost:8000)
 // Agar frontend live hai → ngrok tunnel (https://provable-pulp-leotard.ngrok-free.dev)
-const API_BASE = (() => {
-  const host = window.location.hostname
-  if (host === 'localhost' || host === '127.0.0.1') {
-    return 'http://localhost:8000'
-  }
-  return 'https://provable-pulp-leotard.ngrok-free.dev'
-})()
+
 
 // ✅ Ngrok free-tier ka browser-warning interstitial bypass karne ke liye header —
 //    warna simple GET requests interstitial par atak kar CORS error deti hain
@@ -158,7 +154,7 @@ export default function PEDDashboard({ onHomeClick }: Props) {
   // ✅ Load available months from DB (for history reference)
   const loadMonths = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/ped/months`, { headers: API_HEADERS })
+      const res = await apiFetch(`${API_BASE}/ped/months`, { headers: API_HEADERS })
       if (res.ok) {
         const json = await res.json()
         setMonths(json.months || [])
@@ -176,7 +172,7 @@ export default function PEDDashboard({ onHomeClick }: Props) {
       const url = `${API_BASE}/ped/data?month=${month}`
       console.log('📥 Fetching data from:', url)
       
-      const res = await fetch(url, { headers: API_HEADERS })
+      const res = await apiFetch(url, { headers: API_HEADERS })
       
       if (!res.ok) {
         const errorText = await res.text()
@@ -203,7 +199,7 @@ export default function PEDDashboard({ onHomeClick }: Props) {
   async function syncAndLoad(month: string) {
     setSyncing(true)
     try {
-      const res = await fetch(`${API_BASE}/ped/sync`, {
+      const res = await apiFetch(`${API_BASE}/ped/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...API_HEADERS },
         body: JSON.stringify({ month }),
@@ -226,7 +222,7 @@ export default function PEDDashboard({ onHomeClick }: Props) {
   useEffect(() => {
     ;(async () => {
       await loadMonths()
-      const res = await fetch(`${API_BASE}/ped/data?month=${initialMonth}`, { headers: API_HEADERS })
+      const res = await apiFetch(`${API_BASE}/ped/data?month=${initialMonth}`, { headers: API_HEADERS })
       const json = res.ok ? await res.json().catch(() => null) : null
       if (json && json.rows && json.rows.length > 0) {
         setMeta(json.meta || null)

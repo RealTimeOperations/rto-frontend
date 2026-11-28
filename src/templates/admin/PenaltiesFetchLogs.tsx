@@ -1,6 +1,8 @@
+import { apiFetch } from '../../lib/apiFetch'
+import { API_BASE } from '../../lib/apiBase'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-const API = 'http://localhost:8000'
+const API = API_BASE
 
 export default function PenaltiesFetchLogs() {
   const [lines, setLines] = useState<string[]>([])
@@ -17,7 +19,7 @@ export default function PenaltiesFetchLogs() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/penalties/logs`)
+      const res = await apiFetch(`${API}/penalties/logs`)
       if (res.ok) {
         setBackendOk(true)
         const d = await res.json()
@@ -63,7 +65,7 @@ export default function PenaltiesFetchLogs() {
     setBusy('start')
     setMsg(null)
     try {
-      const res = await fetch(`${API}/penalties/start`, { method: 'POST' })
+      const res = await apiFetch(`${API}/penalties/start`, { method: 'POST' })
       const d = await res.json()
       flash(d.ok ? 'success' : 'error', d.message || (d.ok ? 'Server started' : 'Start failed - check backend'))
       load()
@@ -80,7 +82,7 @@ export default function PenaltiesFetchLogs() {
     setBusy('stop')
     setMsg(null)
     try {
-      const res = await fetch(`${API}/penalties/stop`, { method: 'POST' })
+      const res = await apiFetch(`${API}/penalties/stop`, { method: 'POST' })
       const d = await res.json()
       flash(d.ok ? 'success' : 'error', d.message || (d.ok ? 'Server stopped' : 'Stop failed - check backend'))
       load()

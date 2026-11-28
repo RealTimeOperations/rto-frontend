@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/apiFetch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
@@ -199,7 +200,7 @@ const empRows = useMemo(() => (ucMatcher ? employees.filter(e => ucMatcher(e.uc_
   async function runHrSync() {
     setHrSync({ stage: 'loading' })
     try {
-      const res = await fetch(SYNC_API + '/sync/employees', { method: 'POST' })
+      const res = await apiFetch(SYNC_API + '/sync/employees', { method: 'POST' })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.detail || 'Server error: ' + res.status)
       if (json.status === 'updated') {
@@ -352,7 +353,6 @@ const empRows = useMemo(() => (ucMatcher ? employees.filter(e => ucMatcher(e.uc_
           const sig = `${maxT}|${att.length}|${emp.length}`
           if (sig !== cacheSigRef.current) {
             cacheSigRef.current = sig
-            localStorage.setItem('rto_att_cache_v1', JSON.stringify({ day: localToday(), att: attClean, emp, bv: bvRows }))
           }
         } catch {}
         // ✅ Pill marker (persisted)
@@ -409,21 +409,8 @@ const empRows = useMemo(() => (ucMatcher ? employees.filter(e => ucMatcher(e.uc_
 
   useEffect(() => {
     // ✅ CACHE-FIRST: cached data FORAN dikhao (koi loading screen nahi), phir background mein silent refresh
-    let hadCache = false
-    try {
-      const raw = localStorage.getItem('rto_att_cache_v1')
-      if (raw) {
-        const c = JSON.parse(raw)
-        if (c && c.day === localToday() && Array.isArray(c.att) && Array.isArray(c.emp)) {
-          setAttendance(c.att)
-          setEmployees(c.emp)
-          if (Array.isArray(c.bv)) setBaseValues(c.bv)
-          setLoading(false)   // ✅ loading foran khatam
-          hadCache = true
-        }
-      }
-    } catch {}
-    load(hadCache)   // cache tha → silent refresh; nahi tha → normal load
+    try { localStorage.removeItem('rto_att_cache_v1') } catch {}
+    load(false)
     const t = setInterval(() => load(true), 15_000)
     return () => clearInterval(t)
   }, [load])

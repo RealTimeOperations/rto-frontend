@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/apiFetch'
 import { useMemo, useRef, useState } from 'react'
 import { API_BASE } from '../../lib/apiBase'
 
@@ -46,7 +47,7 @@ export default function Vehicles({ vehicles, onRefresh }: Props) {
     setUpdating(true)
     setMsg(null)
     try {
-      const res = await fetch(`${API_BASE}/vehicles/sync`, {
+      const res = await apiFetch(`${API_BASE}/vehicles/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
       })

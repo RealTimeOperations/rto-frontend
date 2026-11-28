@@ -1,7 +1,9 @@
+import { apiFetch } from '../../lib/apiFetch'
+import { API_BASE } from '../../lib/apiBase'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 // Backend runs on the local PC (same machine as the portal fetching processes)
-const SYNC_API = 'http://localhost:8000'
+const SYNC_API = API_BASE
 // Remembers that the STARTED banner was already shown for the current run,
 // so page refreshes do not repeat it until the process is stopped + started again
 const STARTED_SHOWN_KEY = 'rto_fetchlog_started_shown'
@@ -29,9 +31,9 @@ export default function AttendanceFetchingLogs() {
     if (!silent) setLoading(true)
     try {
       const [att, emp, st] = await Promise.all([
-        fetch(`${SYNC_API}/logs/attendance?lines=300`),
-        fetch(`${SYNC_API}/logs/employees?lines=300`),
-        fetch(`${SYNC_API}/process/status`),
+        apiFetch(`${SYNC_API}/logs/attendance?lines=300`),
+        apiFetch(`${SYNC_API}/logs/employees?lines=300`),
+        apiFetch(`${SYNC_API}/process/status`),
       ])
       if (!att.ok || !emp.ok || !st.ok) throw new Error('Server error')
       const attJson = await att.json()
@@ -103,7 +105,7 @@ export default function AttendanceFetchingLogs() {
     setClearArm(false)
     if (clearTimer.current) window.clearTimeout(clearTimer.current)
     try {
-      await fetch(`${SYNC_API}/logs/employees/clear`, { method: 'POST' })
+      await apiFetch(`${SYNC_API}/logs/employees/clear`, { method: 'POST' })
       setEmpLines([])
     } catch {
       // backend unreachable — next auto refresh will show the error banner
@@ -114,7 +116,7 @@ export default function AttendanceFetchingLogs() {
   async function startProcess() {
     setBusy('start')
     try {
-      const res = await fetch(`${SYNC_API}/process/start`, { method: 'POST' })
+      const res = await apiFetch(`${SYNC_API}/process/start`, { method: 'POST' })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.detail || 'Server error: ' + res.status)
       setTimeout(() => loadAll(true), 1500)
@@ -130,7 +132,7 @@ export default function AttendanceFetchingLogs() {
     setConfirmStop(false)
     setBusy('stop')
     try {
-      const res = await fetch(`${SYNC_API}/process/stop`, { method: 'POST' })
+      const res = await apiFetch(`${SYNC_API}/process/stop`, { method: 'POST' })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.detail || 'Server error: ' + res.status)
       setTimeout(() => loadAll(true), 800)

@@ -1,3 +1,5 @@
+import { apiFetch } from '../../lib/apiFetch'
+import { API_BASE } from '../../lib/apiBase'
 // ✅ TMO Score — PED Dashboard ke "TMO Score" tab ka poora module
 //    Data: backend /tmo/sync + /tmo/data (sirf Tehsil Office, Haroonabad — office_id 9827)
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -5,11 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 type Row = Record<string, any>
 
 // ✅ API base — Local vs Live detection (PED jaisa)
-const API_BASE = (() => {
-  const host = window.location.hostname
-  if (host === 'localhost' || host === '127.0.0.1') return 'http://localhost:8000'
-  return 'https://provable-pulp-leotard.ngrok-free.dev'
-})()
+
 
 // ✅ Ngrok free-tier interstitial bypass
 const API_HEADERS: Record<string, string> = {
@@ -112,7 +110,7 @@ export default function TMOscore() {
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      const res = await fetch(`${API_BASE}/tmo/data`, { headers: API_HEADERS })
+      const res = await apiFetch(`${API_BASE}/tmo/data`, { headers: API_HEADERS })
       const json = res.ok ? await res.json().catch(() => null) : null
       if (json) {
         setRows(json.rows || [])
@@ -146,7 +144,7 @@ export default function TMOscore() {
   async function syncAndLoad(from: string, to: string) {
     setSyncing(true)
     try {
-      const res = await fetch(`${API_BASE}/tmo/sync`, {
+      const res = await apiFetch(`${API_BASE}/tmo/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...API_HEADERS },
         body: JSON.stringify({ date_from: from, date_to: to }),

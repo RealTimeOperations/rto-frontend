@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/apiFetch'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toBlob } from 'html-to-image'
 import { supabase } from '../../lib/supabase'
@@ -120,7 +121,7 @@ useEffect(() => {
     setSearching(true)
     setSearchError('')
     try {
-      const res = await fetch(`${API}/penalties/imposed-report`, {
+      const res = await apiFetch(`${API}/penalties/imposed-report`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
         body: JSON.stringify({ date_from: dateFrom, date_to: dateTo }),
