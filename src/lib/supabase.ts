@@ -1,7 +1,15 @@
-import { createClient } from '@supabase/supabase-js'
+﻿import { createClient } from '@supabase/supabase-js'
 
-// Supabase client initialized from environment variables
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+
 export const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_ANON_KEY
+  supabaseUrl,
+  import.meta.env.VITE_SUPABASE_ANON_KEY,
+  {
+    global: {
+      headers: supabaseUrl.includes('.ngrok-free.dev')
+        ? { 'ngrok-skip-browser-warning': 'true' }
+        : {},
+    },
+  }
 )
