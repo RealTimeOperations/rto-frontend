@@ -53,114 +53,133 @@ export default function App() {
   const [goodbye, setGoodbye] = useState(false)
   const [dashboardTransition, setDashboardTransition] = useState<'attendance' | 'containers' | 'vehicles' | 'home' | 'admin' | 'penalties' | 'ped' | null>(null)
 
-  const requestRef = useRef(0)
-  const passwordRef = useRef<string | null | undefined>(undefined)
-  const [accessError, setAccessError] = useState(false)
-
   async function loadRole(userId: string) {
-    const request = ++requestRef.current
+    const { data, error } = await supabase.rpc('get_my_role')
+    const fresh = error ? null : (data as string | null) ?? null
+
+    setRole(fresh)
+    setLoading(false)
+
     try {
-      const { data: prof, error } = await supabase.from('profiles')
-        .select('role,status,password_changed_at,can_attendance,can_vehicles,can_containers,can_penalties,penalties_hnd_office,penalties_faqirwali_office,can_imposed_report,allowed_uc_wards,allowed_supervisors')
-        .eq('id', userId).maybeSingle()
-      if (request !== requestRef.current || currentAccountRef.current !== userId) return
-      if (error) throw error
-      if (!prof || prof.status !== 'active' || !['admin','employee','supervisor'].includes(prof.role)) {
-        setRole(null)
-        setPermissions(null)
-        setKickReason('inactive')
-        await supabase.auth.signOut()
-        return
-      }
-      if (prof.role !== 'admin' && passwordRef.current !== undefined && passwordRef.current !== (prof.password_changed_at ?? null)) {
-        setRole(null)
-        setPermissions(null)
-        setKickReason('password')
-        await supabase.auth.signOut()
-        return
-      }
-      passwordRef.current = prof.password_changed_at ?? null
-      const admin = prof.role === 'admin'
+      localStorage.removeItem('rto_role_' + userId)
+    } catch {}
+
+    if (fresh === 'admin') {
       setPermissions({
-        attendance: admin || Boolean(prof.can_attendance),
-        vehicles: admin || Boolean(prof.can_vehicles),
-        containers: admin || Boolean(prof.can_containers),
-        penalties: admin || Boolean(prof.can_penalties),
-        penalties_hnd: admin || Boolean(prof.penalties_hnd_office),
-        penalties_faqirwali: admin || Boolean(prof.penalties_faqirwali_office),
-        can_imposed_report: admin || Boolean(prof.can_imposed_report),
-        isAdmin: admin,
-        attendance_uc_wards: admin ? [] : (prof.allowed_uc_wards as string[]) || [],
-        containers_supervisors: admin ? [] : (prof.allowed_supervisors as string[]) || [],
+        attendance: true,
+        vehicles:   true,
+        containers: true,
+        penalties:  true,
+        penalties_hnd: true,
+        penalties_faqirwali: true,
+        can_imposed_report: true, // ✅ Admin ko hamesha full access
+        isAdmin: true,
+        attendance_uc_wards: [],
+        containers_supervisors: [],
       })
-      setRole(prof.role)
-      setAccessError(false)
-    } catch (err) {
-      if (request !== requestRef.current || currentAccountRef.current !== userId) return
-      console.error('Access loading failed', err)
-      setPermissions(null)
-      setRole(null)
-      setAccessError(true)
-    } finally {
-      if (request === requestRef.current && currentAccountRef.current === userId) setLoading(false)
+      return
     }
+    // Other users: permissions from profiles table
+    const { data: prof } = await supabase
+      .from('profiles')
+      .select('can_attendance, can_vehicles, can_containers, can_penalties, penalties_hnd_office, penalties_faqirwali_office, can_imposed_report, allowed_uc_wards, allowed_supervisors')
+      .eq('id', userId)
+      .maybeSingle()
+    setPermissions({
+      attendance: Boolean(prof?.can_attendance),
+      vehicles:   Boolean(prof?.can_vehicles),
+      containers: Boolean(prof?.can_containers),
+      penalties:  Boolean(prof?.can_penalties),
+      penalties_hnd: Boolean(prof?.penalties_hnd_office),
+      penalties_faqirwali: Boolean(prof?.penalties_faqirwali_office),
+      can_imposed_report: Boolean(prof?.can_imposed_report), // ✅ Employee ka toggle yahan se load hoga
+      isAdmin: false,
+      attendance_uc_wards: (prof?.allowed_uc_wards as string[]) || [],
+      containers_supervisors: (prof?.allowed_supervisors as string[]) || [],
+    })
   }
 
   useEffect(() => {
-    let timer: number | undefined
+    supabase.auth.getSession().then(({ data }) => {
+      currentAccountRef.current = data.session?.user.id ?? null
+      setSession(data.session)
+      if (data.session) loadRole(data.session.user.id)
+      else setLoading(false)
+    })
+
     const { data: listener } = supabase.auth.onAuthStateChange((event, sess) => {
-      const next = sess?.user.id ?? null
-      const changed = currentAccountRef.current !== next
+      // Logout → goodbye animation dikhao (sirf genuine logout par, login kick par nahi)
       if (event === 'SIGNED_OUT') {
+        clearSensitiveBrowserData()
         if (!loginInProgress.current) setGoodbye(true)
       }
-      if (changed || !next) {
-        ++requestRef.current
-        window.clearTimeout(timer)
+      const nextAccount = sess?.user.id ?? null
+
+      if (currentAccountRef.current !== nextAccount) {
         clearSensitiveBrowserData()
-        currentAccountRef.current = next
-        passwordRef.current = undefined
-        setRole(null)
+        currentAccountRef.current = nextAccount
         setPermissions(null)
-        setAccessError(false)
+        setRole(null)
       }
+
       setSession(sess)
-      if (!next) setLoading(false)
-      else if (!loginInProgress.current && (changed || event === 'INITIAL_SESSION')) {
-        setLoading(true)
-        timer = window.setTimeout(() => void loadRole(next), 0)
+      if (sess) loadRole(sess.user.id)
+      else {
+        setRole(null)
+        setLoading(false)
       }
     })
-    return () => {
-      window.clearTimeout(timer)
-      ++requestRef.current
-      listener.subscription.unsubscribe()
-    }
+
+    return () => listener.subscription.unsubscribe()
   }, [])
 
+  // ✅ Live watch: inactive ya password change ho to foran logout (no refresh)
   useEffect(() => {
     const userId = session?.user.id
-    if (!userId || !role) return
-    const refresh = () => {
-      if (currentAccountRef.current === userId && !loginInProgress.current) void loadRole(userId)
-    }
-    const channel = supabase.channel('profile-watch-' + userId)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` }, refresh)
+    if (!userId || role === 'admin') return
+    let alive = true
+    let initialPwdAt: string | null = null
+
+    // Snapshot of current profile state
+    supabase
+      .from('profiles')
+      .select('status, password_changed_at')
+      .eq('id', userId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!alive) return
+        initialPwdAt = data?.password_changed_at ?? null
+        if (data?.status === 'inactive') {
+          setKickReason('inactive')
+          supabase.auth.signOut()
+        }
+      })
+
+    const channel = supabase
+      .channel('profile-watch-' + userId)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` },
+        (payload) => {
+          const rec = payload.new as any
+          if (rec?.status === 'inactive') {
+            setKickReason('inactive')
+            supabase.auth.signOut()
+          } else if (rec?.password_changed_at && rec.password_changed_at !== initialPwdAt) {
+            initialPwdAt = rec.password_changed_at
+            setKickReason('password')
+            supabase.auth.signOut()
+          }
+        }
+      )
       .subscribe()
-    const interval = window.setInterval(refresh, 30000)
+
     return () => {
-      window.clearInterval(interval)
-      void supabase.removeChannel(channel)
+      alive = false
+      supabase.removeChannel(channel)
     }
   }, [session?.user.id, role])
 
-  if (accessError && session) {
-    return <div className="min-h-screen bg-[#021b16] text-white flex flex-col items-center justify-center gap-4">
-      <p>Unable to load your access. Please retry.</p>
-      <button onClick={() => { setAccessError(false); setLoading(true); void loadRole(session.user.id) }}>Retry</button>
-      <button onClick={() => void supabase.auth.signOut()}>Logout</button>
-    </div>
-  }
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-5 bg-[#021b16]">
@@ -205,11 +224,6 @@ export default function App() {
                   loginInProgress.current = true
                 }}
                 onLoginSuccess={() => {
-                  const uid = currentAccountRef.current
-                  if (uid) {
-                    setLoading(true)
-                    void loadRole(uid)
-                  }
                   setWelcome(true)
                   loginInProgress.current = false
                 }}
