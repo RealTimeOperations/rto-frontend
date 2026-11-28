@@ -196,7 +196,7 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
     const finalRole = lockRole ?? role
 
     if (state.mode === 'add') {
-      const { data: createdId, error: err } = await supabase.rpc('admin_create_user', {
+      const { data: createdId, error: err } = await supabase.rpc('rto_admin_create_user', {
         p_username: username.trim(),
         p_password: password,
         p_role: finalRole,
@@ -236,8 +236,8 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
       setPassword('')
       onSaved()
     } else if (state.mode === 'edit' && editing) {
-      const passwordChanged = password !== ''
-      const { error: err } = await supabase.rpc('admin_update_user', {
+      const passwordChanged = typedPassword.current && password !== ''
+      const { error: err } = await supabase.rpc('rto_admin_update_user', {
         p_id: editing.id,
         p_username: username.trim(),
         p_password: passwordChanged ? password : null,
@@ -335,7 +335,35 @@ export default function UserModal({ state, onClose, onSaved, lockRole }: Props) 
               <label className="block text-xs font-semibold text-white/70 mb-1.5">Password {state.mode === 'edit' && <span className="text-white/40">(leave blank to keep current)</span>}</label>
               <div className="relative">
                 <input type={showPassword ? 'text' : 'password'} required={state.mode === 'add'} autoComplete="new-password" value={password} onChange={e => { typedPassword.current = true; setPassword(e.target.value) }} placeholder="••••••••" className={`${inputClass} pr-12`} />
-                <button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 transition">
+                <button type="button" onClick={async () => {
+  if (showPassword) {
+    setShowPassword(false)
+    if (!typedPassword.current) setPassword('')
+    return
+  }
+
+  if (editing?.role === 'employee' && !typedPassword.current) {
+    const { data, error: revealError } = await supabase.rpc(
+      'rto_admin_reveal_password',
+      { p_id: editing.id }
+    )
+
+    if (revealError) {
+      setError(revealError.message)
+      return
+    }
+
+    if (data === null || data === '') {
+      setError('Current password is unavailable. Set the password once to enable future viewing.')
+      return
+    }
+
+    setPassword(String(data))
+  }
+
+  setError('')
+  setShowPassword(true)
+}} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 transition">
                   {showPassword ? (
                     <svg className="h-5 w-5 animate-[eye-stroke-cycle_6s_ease-in-out_infinite]" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" /><path d="M9.9 4.24A9.12 4.24 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" /><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
                   ) : (
