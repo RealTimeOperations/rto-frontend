@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
 
 type LocationRow = {
@@ -24,6 +25,14 @@ export default function ContainersLocations() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
+
+  const [csvOpen, setCsvOpen] = useState(false)
+  const [csvRows, setCsvRows] = useState<LocationRow[]>([])
+  const [csvName, setCsvName] = useState('')
+  const [csvError, setCsvError] = useState('')
+  const [csvReplace, setCsvReplace] = useState(false)
+  const [csvBusy, setCsvBusy] = useState(false)
+  const [csvReading, setCsvReading] = useState(false)
 
   // Add / Edit modal state
   const [modal, setModal] = useState<null | { mode: 'add' } | { mode: 'edit'; originalSite: string }>(null)
@@ -148,6 +157,51 @@ export default function ContainersLocations() {
     }
   }
 
+  async function readCsv(file: File) {
+    setCsvRows([]); setCsvError(''); setCsvName(file.name); setCsvReading(true)
+    try {
+      if (!/\.csv$/i.test(file.name) || file.size > 5 * 1024 * 1024) throw new Error('Select a CSV file up to 5 MB')
+      const book = XLSX.read(await file.text(), { type: 'string', raw: true })
+      const sheet = book.Sheets[book.SheetNames[0]]
+      if (!sheet) throw new Error('Empty CSV')
+      const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: '', blankrows: false })
+      const headers = (matrix.shift() || []).map(v => String(v).replace(/^\uFEFF/, '').trim().toLowerCase())
+      const required = ['site', 'category', 'supervisor', 'lat', 'lon']
+      if (headers.length !== 5 || required.some(k => headers.filter(h => h === k).length !== 1)) throw new Error('Required columns: site, category, supervisor, lat, lon')
+      if (!matrix.length || matrix.length > 10000) throw new Error('CSV must contain 1 to 10000 locations')
+      const seen = new Set<string>()
+      const parsed = matrix.map((row, i): LocationRow => {
+        const get = (key: string) => String(row[headers.indexOf(key)] ?? '').trim()
+        const site = get('site'), category = get('category'), supervisor = get('supervisor')
+        const latText = get('lat'), lonText = get('lon')
+        const lat = Number(latText), lon = Number(lonText)
+        const fail = (message: string) => { throw new Error(`Record ${i + 1}: ${message}`) }
+        if (!site || !supervisor) fail('Site and supervisor are required')
+        if (!['0.8cm', '5cm'].includes(category)) fail('Invalid category')
+        if (!latText || !lonText || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) fail('Invalid GPS coordinates')
+        if (seen.has(site.toLowerCase())) fail('Duplicate site: ' + site)
+        seen.add(site.toLowerCase())
+        return { site, category, supervisor, lat, lon }
+      })
+      setCsvRows(parsed)
+    } catch (e) { setCsvError(e instanceof Error ? e.message : 'CSV read failed') }
+    finally { setCsvReading(false) }
+  }
+
+  async function importCsv() {
+    if (csvBusy || csvReading || !csvRows.length) return
+    if (!window.confirm(csvReplace ? `Replace all locations with ${csvRows.length} CSV records? Sites absent from this CSV will be deleted.` : `Update or add ${csvRows.length} locations? Other sites will be retained.`)) return
+    setCsvBusy(true); setCsvError('')
+    try {
+      const { data, error } = await supabase.rpc('rto_import_container_locations', { p_rows: csvRows, p_replace: csvReplace })
+      if (error) throw error
+      setCsvOpen(false); setCsvRows([])
+      showToast('success', `${data} locations imported successfully`)
+      await load()
+    } catch (e) { setCsvError((e as any)?.message || 'Upload failed') }
+    finally { setCsvBusy(false) }
+  }
+
   const inputCls =
     'w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm text-white placeholder-white/40 outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/30 transition'
 
@@ -163,12 +217,17 @@ export default function ContainersLocations() {
             Manage fixed container sites (Supabase table: contanerlocations) — add, update or delete locations
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => { setCsvRows([]); setCsvName(''); setCsvError(''); setCsvReplace(false); setCsvOpen(true) }} className="px-5 py-2.5 rounded-xl text-sm font-bold text-emerald-200 border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 transition">
+          Upload CSV
+        </button>
         <button
           onClick={openAdd}
           className="running-button px-5 py-2.5 rounded-xl text-sm font-bold text-white hover:opacity-90 transition"
         >
           + Add Location
         </button>
+        </div>
       </div>
 
       {/* Toolbar: search + count */}
@@ -274,6 +333,29 @@ export default function ContainersLocations() {
           </table>
         </div>
       </div>
+
+      {csvOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-3xl max-h-[90vh] overflow-auto bg-[#08261f] border border-emerald-400/25 rounded-2xl p-6 shadow-2xl space-y-4">
+            <h3 className="text-lg font-bold text-white">Upload Container Locations CSV</h3>
+            <p className="text-xs text-white/60">Required columns: site, category, supervisor, lat, lon</p>
+            <input type="file" accept=".csv,text/csv" disabled={csvBusy || csvReading} className={inputCls} onChange={e => { const file = e.target.files?.[0]; if (file) void readCsv(file) }} />
+            {csvReading && <p className="text-sm text-white/60">Reading CSV...</p>}
+            {csvError && <div className="bg-red-500/10 border border-red-500/40 text-red-300 text-sm p-3 rounded-xl">{csvError}</div>}
+            {csvRows.length > 0 && <>
+              <p className="text-sm font-bold text-emerald-300 break-words">{csvName} — {csvRows.length} valid locations</p>
+              <div className="overflow-auto max-h-56 border border-white/10 rounded-xl">
+                <table className="w-full text-left text-xs text-white/80"><thead className="sticky top-0 bg-[#0a4038]"><tr>{['Site','Category','Supervisor','Lat','Lon'].map(h => <th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{csvRows.slice(0, 10).map(r => <tr key={r.site} className="border-t border-white/10"><td className="p-2">{r.site}</td><td className="p-2">{r.category}</td><td className="p-2">{r.supervisor}</td><td className="p-2">{r.lat}</td><td className="p-2">{r.lon}</td></tr>)}</tbody></table>
+              </div>
+              <p className="text-xs text-white/50">Preview: first {Math.min(10, csvRows.length)} records</p>
+            </>}
+            <label className="flex gap-2 items-center text-sm text-white/80"><input type="radio" checked={!csvReplace} disabled={csvBusy} onChange={() => setCsvReplace(false)} /> Update / Add Locations (keep other sites)</label>
+            <label className="flex gap-2 items-center text-sm text-white/80"><input type="radio" checked={csvReplace} disabled={csvBusy} onChange={() => setCsvReplace(true)} /> Replace All Locations</label>
+            {csvReplace && <p className="text-xs text-amber-300">Warning: locations absent from this CSV will be deleted.</p>}
+            <div className="flex gap-3"><button type="button" disabled={csvBusy || csvReading} onClick={() => setCsvOpen(false)} className="flex-1 py-2.5 rounded-full bg-white/5 border border-white/15 text-white/70 text-sm font-bold disabled:opacity-50">Cancel</button><button type="button" disabled={csvBusy || csvReading || !csvRows.length} onClick={importCsv} className="flex-1 running-button py-2.5 rounded-full text-white text-sm font-bold disabled:opacity-50">{csvBusy ? 'Uploading...' : 'Upload CSV'}</button></div>
+          </div>
+        </div>
+      )}
 
       {/* ===== Add / Edit Modal ===== */}
       {modal && (
