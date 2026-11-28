@@ -68,7 +68,7 @@ async function detectPrivateMode(): Promise<boolean> {
 // ✅ Location from IP (best effort)
 async function fetchLocation(): Promise<string> {
   try {
-    const res = await fetch('https://ipapi.co/json/')
+    const res = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(2000) })
     if (!res.ok) return 'Unknown'
     const j = await res.json()
     return [j.city, j.region, j.country_name].filter(Boolean).join(', ') || 'Unknown'
@@ -133,6 +133,7 @@ export default function Login({ kickReason, onKicked, onLoginStart, onLoginSucce
     onLoginStart()
 
     const identifier = email.trim()
+    const ipLocation = isCnicFormat(identifier) ? null : fetchLocation()
     // Normalize CNIC to 5-7-1 format if 13 digits typed
     let input = identifier
     if (isCnicFormat(identifier)) {
@@ -142,11 +143,17 @@ export default function Login({ kickReason, onKicked, onLoginStart, onLoginSucce
     // ✅ Supervisor device binding check (session banne se PEHLE)
     const deviceId = deviceFingerprint()
     const isPrivate = await detectPrivateMode()
-    const { data: devCheck } = await supabase.rpc('check_supervisor_device', {
+    const { data: devCheck, error: deviceCheckError } = await supabase.rpc('check_supervisor_device', {
       p_identifier: input,
       p_device_id: deviceId,
       p_is_private: isPrivate,
     })
+    if (deviceCheckError) {
+      onLoginFail()
+      setError('Unable to verify device. Please retry.')
+      setLoading(false)
+      return
+    }
     if (devCheck === 'blocked_private') {
       onLoginFail()
       setError('Private/Incognito mode is not allowed. Please use a normal browser window.')
@@ -195,32 +202,17 @@ export default function Login({ kickReason, onKicked, onLoginStart, onLoginSucce
       return
     }
 
-    const { data: roleData } = await supabase.rpc('get_my_role')
-    const role = (roleData as string | null) ?? null
-
-    if (!role) {
+    const { data: prof, error: profileError } = await supabase.from('profiles')
+      .select('role,status').eq('id', data.user.id).maybeSingle()
+    const role = prof?.role as string | undefined
+    if (profileError || !role || !['admin','employee','supervisor'].includes(role) || prof?.status !== 'active') {
       await supabase.auth.signOut()
       onLoginFail()
-      setError('You do not have access')
+      setError(profileError ? 'Unable to verify account. Please retry.' : 'You do not have access')
+      if (prof?.status === 'inactive') onKicked?.('inactive')
       setLoading(false)
       return
     }
-
-    // Block inactive users at login (admin excepted)
-    const { data: prof } = await supabase
-      .from('profiles')
-      .select('status')
-      .eq('id', data.user.id)
-      .maybeSingle()
-    if (prof?.status === 'inactive' && role !== 'admin') {
-      await supabase.auth.signOut()
-      onLoginFail()
-      // Single banner: App kick state use karo, duplicate error banner nahi
-      onKicked?.('inactive')
-      setLoading(false)
-      return
-    } 
-  // ✅ Location resolve: supervisor = GPS (mandatory), baqi roles = IP best-effort
   let location = 'Unknown'
   let coordinates: string | null = null
   if (gps) {
@@ -228,21 +220,28 @@ export default function Login({ kickReason, onKicked, onLoginStart, onLoginSucce
     location = `${addr} (GPS: ${gps.lat.toFixed(4)}, ${gps.lon.toFixed(4)})`
     coordinates = `${gps.lat.toFixed(6)}, ${gps.lon.toFixed(6)}`
   } else {
-    location = await fetchLocation()
+    location = await (ipLocation ?? fetchLocation())
   }
 
   // ✅ Supervisor: device bind + session start + GPS location record
   if (role === 'supervisor') {
-    await supabase.rpc('bind_supervisor_device', {
+    const { error: bindError } = await supabase.rpc('bind_supervisor_device', {
       p_device_id: deviceId,
       p_device_name: deviceLabel(),
       p_location: location,
       p_coordinates: coordinates,
     })
+    if (bindError) {
+      await supabase.auth.signOut()
+      onLoginFail()
+      setError('Unable to bind device. Please retry.')
+      setLoading(false)
+      return
+    }
   }
 
   // ✅ DEVICE HISTORY (sab roles): device record + blocked device enforcement
-  const { data: blocked } = await supabase.rpc('track_device_login', {
+  const { data: blocked, error: trackingError } = await supabase.rpc('track_device_login', {
     p_user_id: data.user.id,
     p_device_id: deviceId,
     p_device_name: deviceLabel(),
@@ -250,15 +249,15 @@ export default function Login({ kickReason, onKicked, onLoginStart, onLoginSucce
     p_location: location,
     p_coordinates: coordinates,
   })
-  if (blocked === true) {
+  if (trackingError || blocked === true) {
     await supabase.auth.signOut()
     onLoginFail()
-    setError('This device is blocked. Please contact administrator.')
+    setError(trackingError ? 'Unable to verify device. Please retry.' : 'This device is blocked. Please contact administrator.')
     setLoading(false)
     return
   }
 
-    localStorage.setItem('rto_role_' + data.user.id, role)
+    localStorage.removeItem('rto_role_' + data.user.id)
     onLoginSuccess()
 
     setLoading(false)
