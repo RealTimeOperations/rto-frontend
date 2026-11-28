@@ -63,11 +63,7 @@ function escXml(s: string) {
 }
 
 // ✅ Dashboard (Time Pill) jaisa exact time parse karne ke liye (UTC/Timezone offset ko ignore karta hai)
-function parseLocal(s: string): Date {
-  const clean = String(s).replace('Z', '').replace(/[+-]\d{2}:\d{2}$/, '').replace(' ', 'T')
-  const d = new Date(clean)
-  return isNaN(d.getTime()) ? new Date(s) : d
-}
+
 
 export default function ContainersReport({ locations, portal }: { locations: Row[]; portal: Row[] }) {
   const [filter, setFilter] = useState<FilterKey>('mismatch')
@@ -165,8 +161,7 @@ export default function ContainersReport({ locations, portal }: { locations: Row
   const lastUpdated = useMemo(() => {
     let maxT = 0
     for (const r of portal) {
-      // ✅ parseLocal use karo taake Time Pill aur Copy Image ka time 100% same ho
-      const t = r.fetched_at ? parseLocal(r.fetched_at).getTime() : 0
+      const t = r.fetched_at ? new Date(r.fetched_at).getTime() : 0
       if (t > maxT) maxT = t
     }
     return maxT ? new Date(maxT) : null
@@ -207,7 +202,7 @@ export default function ContainersReport({ locations, portal }: { locations: Row
       const totalWidth = tableWidth + padding * 2
       const lu = lastUpdated
       const luText = lu
-        ? `Last Updated: ${lu.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}`
+        ? `Last Updated: ${lu.toLocaleTimeString('en-US', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}`
         : `Generated: ${new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}`
       const titleText = `${meta.label} Report : ${totalCount}`
       // Keep the report title and update time on the same horizontal line.
