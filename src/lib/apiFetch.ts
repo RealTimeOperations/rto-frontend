@@ -43,6 +43,10 @@ export async function apiFetch(
 
   const headers = new Headers(init.headers)
 
+  if (configured.hostname.endsWith('.ngrok-free.dev')) {
+    headers.set('ngrok-skip-browser-warning', 'true')
+  }
+
   headers.set(
     'Authorization',
     `Bearer ${data.session.access_token}`,
