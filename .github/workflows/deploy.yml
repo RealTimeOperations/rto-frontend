@@ -17,6 +17,10 @@ jobs:
           node-version: 20 # Node 20 warning khatam karne ke liye explicit version
 
       - name: Install Dependencies & Build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_RTO_API_URL: ${{ secrets.VITE_RTO_API_URL }}
         run: |
           npm install
           npm run build
