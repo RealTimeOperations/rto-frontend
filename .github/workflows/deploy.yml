@@ -32,4 +32,4 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # 'publish' ki jagah ab 'deploy' use hota hai
-          command: pages deploy dist --project-name=realtimeoperations
+          command: pages deploy dist --project-name=realtimeoperations 
