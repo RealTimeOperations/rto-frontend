@@ -7,6 +7,7 @@ import TotalHR from './TotalHR'
 import AttendanceReport from './AttendanceReport'
 import { resetMonitoringTabs } from '../../lib/resetTabs'
 import { API_BASE } from '../../lib/apiBase'
+import { formatPktTime, formatPktDateTime } from '../../lib/time'
 
 // ✅ Supabase timestamptz ko UTC samajh kar store karta hai (Python naive local time bhejta hai) —
 // is liye offset ignore kar ke string ko LOCAL time samjho, taake pill ka time notification se match kare
@@ -341,8 +342,12 @@ const empRows = useMemo(() => (ucMatcher ? employees.filter(e => ucMatcher(e.uc_
       //    Data same → maxT same → pill STATIC; data change → pill + notification SAME time
       let maxT = 0
       for (const r of att) {
+        // fetched_at is written by the sync process as a timezone-aware UTC instant.
+        // Fallback to the portal event time only for old rows before their next sync.
+        const fetchedAt = r.fetched_at ? new Date(r.fetched_at).getTime() : 0
         const rawT = r.date_time ?? r.created_at
-        const t = rawT ? parseLocal(rawT).getTime() : 0
+        const eventAt = rawT ? parseLocal(rawT).getTime() : 0
+        const t = Number.isFinite(fetchedAt) && fetchedAt > 0 ? fetchedAt : eventAt
         if (t > maxT) maxT = t
       }
       if (maxT > 0) {
@@ -507,7 +512,7 @@ const empRows = useMemo(() => (ucMatcher ? employees.filter(e => ucMatcher(e.uc_
                     ? 'bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)]'
                     : 'bg-[linear-gradient(180deg,#ef4444,#f87171,#fca5a5,#f87171,#ef4444)]'
                 }`}>
-                  {lastSync.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+                  {formatPktTime(lastSync)}
                 </span>
               </div>
             )}
@@ -635,13 +640,13 @@ const empRows = useMemo(() => (ucMatcher ? employees.filter(e => ucMatcher(e.uc_
                     <div className="h-2 xl:h-2.5 2xl:h-3 w-px bg-white/15" />
                     <span className="hidden xl:inline text-[8px] 2xl:text-[9px] font-bold tracking-[0.14em] 2xl:tracking-[0.18em] text-white/45">LAST UPDATED</span>
                     <span className="xl:hidden text-[9px] font-bold bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)] bg-[length:100%_200%] bg-clip-text text-transparent animate-[text-run-vertical_2.5s_linear_infinite] whitespace-nowrap">
-                      {lastSync.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+                      {formatPktTime(lastSync)}
                     </span>
                     <span className="hidden xl:inline 2xl:hidden text-[9px] font-bold bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)] bg-[length:100%_200%] bg-clip-text text-transparent animate-[text-run-vertical_2.5s_linear_infinite] whitespace-nowrap">
-                      {lastSync.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+                      {formatPktTime(lastSync)}
                     </span>
                     <span className="hidden 2xl:inline text-[11px] font-bold bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)] bg-[length:100%_200%] bg-clip-text text-transparent animate-[text-run-vertical_2.5s_linear_infinite] whitespace-nowrap">
-                      {`${String(lastSync.getDate()).padStart(2, '0')}-${String(lastSync.getMonth() + 1).padStart(2, '0')}-${lastSync.getFullYear()}`} — {lastSync.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+                      {formatPktDateTime(lastSync)}
                     </span>
                   </div>
                 )}
@@ -780,7 +785,7 @@ const empRows = useMemo(() => (ucMatcher ? employees.filter(e => ucMatcher(e.uc_
               ? 'bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)]'
               : 'bg-[linear-gradient(180deg,#ef4444,#f87171,#fca5a5,#f87171,#ef4444)]'
           }`}>
-          {lastSync.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+          {formatPktTime(lastSync)}
         </span>
       </div>
       </div>

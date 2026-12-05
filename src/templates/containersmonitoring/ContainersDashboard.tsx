@@ -4,18 +4,13 @@ import { supabase } from '../../lib/supabase'
 import ContainersMap from './ContainersMap'
 import ContainersReport from './ContainersReport'
 import { resetMonitoringTabs } from '../../lib/resetTabs'
+import { formatPktTime, formatPktDateTime } from '../../lib/time'
 type Props = {
   onHomeClick?: () => void
 }
 
 type Row = Record<string, any>
 type View = 'stats' | 'map' | 'report'
-// ✅ Python naive local time ko LOCAL samjho (Supabase timestamptz use UTC assume karta hai)
-function parseLocal(s: string): Date {
-  const clean = String(s).replace('Z', '').replace(/[+-]\d{2}:\d{2}$/, '').replace(' ', 'T')
-  const d = new Date(clean)
-  return isNaN(d.getTime()) ? new Date(s) : d
-}
 // Fixed vehicle lists (old project jaisi)
 const COMPACTORS = ['HND-CT001', 'HND-CT003', 'HND-CT004', 'HND-CT005', 'HND-CT006']
 const ARMROLLS = ['HND-AR002', 'HND-AR003', 'HND-AR004', 'HND-AR005']
@@ -498,7 +493,7 @@ function notifyDataUpdated(at?: Date) {
                     ? 'bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)]'
                     : 'bg-[linear-gradient(180deg,#ef4444,#f87171,#fca5a5,#f87171,#ef4444)]'
                 }`}>
-                  {lastUpdated.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+                  {formatPktTime(lastUpdated)}
                 </span>
               </div>
             )}
@@ -567,13 +562,13 @@ function notifyDataUpdated(at?: Date) {
                 <div className="h-2 xl:h-2.5 2xl:h-3 w-px bg-white/15" />
                 <span className="hidden xl:inline text-[8px] 2xl:text-[9px] font-bold tracking-[0.14em] 2xl:tracking-[0.18em] text-white/45">LAST UPDATED</span>
                 <span className="xl:hidden text-[9px] font-bold bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)] bg-[length:100%_200%] bg-clip-text text-transparent animate-[text-run-vertical_2.5s_linear_infinite] whitespace-nowrap">
-                  {lastUpdated.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+                  {formatPktTime(lastUpdated)}
                 </span>
                 <span className="hidden xl:inline 2xl:hidden text-[9px] font-bold bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)] bg-[length:100%_200%] bg-clip-text text-transparent animate-[text-run-vertical_2.5s_linear_infinite] whitespace-nowrap">
-                  {lastUpdated.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+                  {formatPktTime(lastUpdated)}
                 </span>
                 <span className="hidden 2xl:inline text-[11px] font-bold bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)] bg-[length:100%_200%] bg-clip-text text-transparent animate-[text-run-vertical_2.5s_linear_infinite] whitespace-nowrap">
-                  {`${String(lastUpdated.getDate()).padStart(2, '0')}-${String(lastUpdated.getMonth() + 1).padStart(2, '0')}-${lastUpdated.getFullYear()}`} — {lastUpdated.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+                  {formatPktDateTime(lastUpdated)}
                 </span>
               </div>
             )}
@@ -698,7 +693,7 @@ function notifyDataUpdated(at?: Date) {
               ? 'bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)]'
               : 'bg-[linear-gradient(180deg,#ef4444,#f87171,#fca5a5,#f87171,#ef4444)]'
           }`}>
-          {lastUpdated.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+          {formatPktTime(lastUpdated)}
         </span>
     </div>
     </div>

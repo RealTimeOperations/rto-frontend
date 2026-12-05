@@ -5,6 +5,7 @@ import Penalties from './Penalties'
 import FMOStatistics from './FMOStatistics'
 import { resetMonitoringTabs } from '../../lib/resetTabs'
 import { toBlob } from 'html-to-image'
+import { formatPktTime, formatPktDateTime } from '../../lib/time'
 
 type Row = Record<string, any>
 type View = 'dashboard' | 'list' | 'fmo'
@@ -950,7 +951,7 @@ useEffect(() => {
                     ? 'bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)]'
                     : 'bg-[linear-gradient(180deg,#ef4444,#f87171,#fca5a5,#f87171,#ef4444)]'
                 }`}>
-                  {lastUpdated.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+                  {formatPktTime(lastUpdated)}
                 </span>
               </div>
             )}
@@ -1018,7 +1019,7 @@ useEffect(() => {
                 <div className="h-2.5 w-px bg-white/15" />
                 <span className="text-[8px] font-bold tracking-[0.14em] text-white/45">LAST UPDATED</span>
                 <span className="text-[9px] font-bold bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)] bg-[length:100%_200%] bg-clip-text text-transparent animate-[text-run-vertical_2.5s_linear_infinite] whitespace-nowrap">
-                  {`${String(lastUpdated.getDate()).padStart(2, '0')}-${String(lastUpdated.getMonth() + 1).padStart(2, '0')}-${lastUpdated.getFullYear()} — ${lastUpdated.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}`}
+                  {formatPktDateTime(lastUpdated)}
                 </span>
               </div>
             )}
@@ -1141,7 +1142,7 @@ useEffect(() => {
                 ? 'bg-[linear-gradient(180deg,#10b981,#34d399,#6ee7b7,#34d399,#10b981)]'
                 : 'bg-[linear-gradient(180deg,#ef4444,#f87171,#fca5a5,#f87171,#ef4444)]'
             }`}>
-              {lastUpdated.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+              {formatPktTime(lastUpdated)}
             </span>
           </div>
           </div>
